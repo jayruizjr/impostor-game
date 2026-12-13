@@ -1,6 +1,6 @@
 // Bump CACHE when you change any file so phones pick up the update.
-var CACHE = "impostor-v1";
-var FILES = ["./", "./index.html", "./manifest.json", "./icon/icon-192.png", "./icon/icon-512.png", "./icon/icon-maskable-512.png"];
+var CACHE = "impostor-v2";
+var FILES = ["./", "./index.html", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png"];
 
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(FILES); }).then(function(){ return self.skipWaiting(); }));
