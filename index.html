@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Impostor Word Game</title>
+<meta name="claude:search" content="A pass-and-play party game for one phone. Players are added by name, a secret word is drawn from an editable word list, and the impostors see “IMPOSTOR” instead of the word. Works like a social deduction game such as Spyfall or Imposter; includes a word manager with bulk import.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E9EEF5">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E9EEF5; --surface:#FFFFFF; --ink:#1B2433; --muted:#5B6577; --line:#D3DBE8;
+  --btn:#1B2433; --btn-ink:#FFFFFF; --crew:#1F8A70; --imp:#E5383B; --soft:#F3F6FB;
+  --font:"Bricolage Grotesque","Segoe UI",Roboto,system-ui,sans-serif;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#121722; --surface:#1B2230; --ink:#EDF1F7; --muted:#9AA5B8; --line:#2C3547;
+    --btn:#EDF1F7; --btn-ink:#121722; --crew:#4FD1B0; --imp:#FF6B6E; --soft:#232C3D;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121722; --surface:#1B2230; --ink:#EDF1F7; --muted:#9AA5B8; --line:#2C3547;
+  --btn:#EDF1F7; --btn-ink:#121722; --crew:#4FD1B0; --imp:#FF6B6E; --soft:#232C3D;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+body{min-height:100vh}
+#app{max-width:520px;margin:0 auto;padding:22px 18px 110px}
+h1{font-size:2rem;line-height:1.1;font-weight:800;margin:6px 0 6px;letter-spacing:-.02em}
+h2{font-size:1.05rem;font-weight:600;margin:26px 0 10px}
+p{margin:0 0 12px;line-height:1.45}
+.muted{color:var(--muted)}
+.small{font-size:.88rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px}
+.row{display:flex;gap:10px;align-items:center}
+.row > input{flex:1;min-width:0}
+input,textarea{font:inherit;color:var(--ink);background:var(--soft);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+textarea{min-height:110px;resize:vertical}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--crew);outline-offset:1px}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:13px 20px;font-weight:600;background:var(--btn);color:var(--btn-ink)}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.small-btn{padding:8px 14px;font-size:.9rem}
+button.big{width:100%;padding:18px 20px;font-size:1.1rem}
+button:disabled{opacity:.4;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;font-weight:600}
+.chip button{background:transparent;color:var(--muted);padding:2px 8px;font-size:1.15rem;line-height:1}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stepper .num{font-size:2.2rem;font-weight:800;min-width:2ch;text-align:center}
+.stepper button{width:52px;height:52px;padding:0;font-size:1.5rem}
+.list{list-style:none;margin:12px 0 0;padding:0}
+.list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list .cat{color:var(--muted);font-size:.88rem}
+.list .w{font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;max-width:240px;background:transparent;color:var(--muted);border-radius:12px}
+nav button[aria-current="true"]{background:var(--soft);color:var(--ink)}
+.stage{min-height:calc(100vh - 160px);display:flex;flex-direction:column;justify-content:center;gap:18px;text-align:center}
+.stage .label{color:var(--muted);font-weight:600}
+.stage .name{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;word-break:break-word}
+.reveal{border-radius:24px;padding:40px 18px;border:2px solid var(--line);background:var(--surface)}
+.reveal .big{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;word-break:break-word}
+.reveal.is-imp{border-color:var(--imp)}
+.reveal.is-imp .big{color:var(--imp)}
+.reveal.is-crew{border-color:var(--crew)}
+.reveal.is-crew .big{color:var(--crew)}
+.msg{color:var(--imp);font-weight:600}
+.result-name{font-size:1.8rem;font-weight:800;color:var(--imp);margin:4px 0}
+.progress{display:flex;gap:6px;justify-content:center}
+.progress i{width:26px;height:6px;border-radius:3px;background:var(--line)}
+.progress i.on{background:var(--ink)}
+.stack{display:grid;gap:10px}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+@media (prefers-reduced-motion: no-preference){
+  .reveal{animation:pop .18s ease-out}
+  @keyframes pop{from{transform:scale(.97);opacity:.5}to{transform:none;opacity:1}}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav" hidden>
+  <button data-act="tab" data-tab="setup" id="tab-setup">Play</button>
+  <button data-act="tab" data-tab="words" id="tab-words">Words</button>
+</nav>
+
+<script>
+(function(){
+  var store = {
+    get: function(k, d){ try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+    set: function(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  };
+
+  var INITIAL_WORDS = `Ab
+Abib
+Abyss
+Achaia
+Adar
+Adultery
+Alabaster jar
+Alamoth
+Alpha and Omega
+Altar
+Amen
+Angels
+Anoint
+Antichrist
+Apostasy
+Apostle
+Aram; Aramaeans
+Aramaic
+Archangel
+Areopagus
+Ark of the covenant
+Armageddon
+Armor
+Aselgeia
+Ashtoreth
+Asia
+Assembly
+Astrologer
+Atonement
+Azazel
+Baal
+Baptism
+Bath
+Beelzebub
+Brazen conduct
+Breastpiece
+Brother-in-law marriage
+Bul
+Burnt offering
+Cab
+Caesar
+Canaan
+Capital
+Cassia
+Chaff
+Chaldea
+Chariot
+Chemosh
+Cherubs
+Chief Agent
+Chief priest
+Chislev
+Christ
+Christian
+Circumcision
+Cities of refuge
+City of David
+Clean
+Communion offering
+Conclusion of the system of things
+Concubine
+Congregation
+Cor
+Coral
+Cornerstone
+Courtyard
+Covenant
+Cubit
+Curse
+Curtain
+Dagon
+Daric
+Day of Atonement
+Daystar
+Decapolis
+Dedication
+Demons
+Denarius
+Devil
+Director
+Dirge
+Drachma
+Drink offering
+Edom
+Elder
+Elul
+Ephah
+Ephod
+Ephraim
+Epicurean
+Ethanim
+Ethiopia
+Eunuch
+Euphrates
+Exile
+Extinguishers
+Fast
+Fathom
+Festival of Booths
+Festival of Dedication
+Festival of Harvest; Festival of Weeks
+Festival of Unleavened Bread
+Fire holders
+Firstborn
+Firstfruits
+Fornication
+Fortune-teller
+Frankincense
+Freeman
+Furnace
+Gehenna
+Gerah
+Gifts of mercy
+Gilead
+Gittith
+Glean
+Goad
+Godly devotion
+God’s Kingdom
+Good news, the
+Grave
+Great tribulation
+Greek
+Guilt offering
+Hades
+Hebrew
+Hermes
+Herod
+Higgaion
+High place
+High priest
+Hin
+Holiness
+Holy
+Holy spirit
+Homer
+Mount Horeb
+Horn
+Horns of the altar
+Hyssop
+Idolatry
+Illyricum
+Incense
+Israel
+Jacob
+Jeduthun
+Jehovah
+Jew
+Jubilee
+Judah
+Judges
+Judgment Day
+Judgment seat
+Lake of fire
+Last days
+Law
+Lay hands on
+Leaven
+Lebanon Mountain range
+Leprosy
+Lepton
+Levi
+Levite
+Leviathan
+Loaves of presentation
+Locusts
+Log
+Loom
+Lord’s Evening Meal
+Lots
+Loyal love
+Macedonia
+Magistrates
+Mahalath
+Malcam
+Manna
+Maskil
+Measuring reed
+Medes
+Media
+Mediator
+Memorial tomb
+Merodach
+Messiah
+Miktam
+Milcom
+Mildew
+Mile
+Millstone
+Mina
+Ministerial servant
+Miracles
+Molech
+Moloch
+Morning star
+Moses
+Most Holy
+Mound
+Mourning
+Muth-labben
+Myrrh
+Nard
+Nazarene
+Nazirite
+Nehiloth
+Nephilim
+Nethinim
+New moon
+Nisan
+Oath
+Omer
+Onyx
+Overseer
+Papyrus
+Paradise
+Parchment
+Party followers of Herod
+Passover
+Pentecost
+Persia
+Persians
+Pestilence
+Pharaoh
+Pharisees
+Philistia
+Philistines
+Pillar
+Pim
+Pledge
+Pomegranate
+Porneia
+Potter
+Praetorian Guard
+Prefect
+Preparation
+Presence
+Priest
+Proconsul
+Prophecy
+Prophet
+Propitiation
+Propitiatory cover
+Proselyte
+Prostitute
+Proverb
+Psalm
+Purim
+Queen of Heaven
+Rahab
+Ransom
+Reed
+Repentance
+Resurrection
+Righteousness
+Sabbath
+Sackcloth
+Sacred pillar
+Sacred pole
+Sacred secret
+Sacred service
+Sacrifice
+Sadducees
+Samaria
+Samaritans
+Sanctuary
+Sanhedrin
+Satan
+Satrap
+Scepter
+Scourge
+Scribe
+Scripture
+Scroll
+Seah
+Seal
+Seal ring
+Sect
+Seer
+Selah
+Seraphs
+Sexual immorality
+Shebat
+Shekel
+Sheminith
+Sheol
+Showbread
+Sign
+Sin offering
+Sivan
+Sling
+Snuffers
+Solomon’s Colonnade
+Song of the Ascents
+Son of David
+Son of man
+Sons of Aaron
+Sorcery
+Soul
+Span
+Spelt
+Spirit
+Spiritism
+Spirit medium
+Spoil
+Stake
+Stocks
+Stoic philosophers
+Superscription
+Synagogue
+Syria
+Syrians
+Syrtis
+System(s) of things
+Tabernacle
+Talent
+Tammuz
+Tarshish
+Tartarus
+Tebeth
+Temple
+Tenth
+Tithe
+Tent of meeting
+Teraphim
+Testimony
+Thanksgiving offering
+Thresh
+Threshing floor
+Tishri
+Torture stake
+Transgress
+Transgression
+Tree of life
+Tree of the knowledge of good and bad
+Tribute
+True God
+Trumpet
+Turban
+Unclean
+Undeserved kindness
+Unleavened
+Urim and Thummim
+Vow
+Vow offering
+Wadi
+Warp
+Watchman
+Wave offering
+Way
+Wicked one
+Winepress
+Wineskin
+Woof
+Wormwood
+Yoke
+Zeus
+Zion
+Mount Zion
+Ziv`;
+  var SAMPLE = INITIAL_WORDS.split("\n").map(function(w){ return w.trim(); }).filter(Boolean).map(function(w){ return {word:w, category:"Initial"}; });
+
+  var S = {
+    screen: "setup",
+    players: store.get("imp.players", []),
+    words: store.get("imp.words2", null) || SAMPLE,
+    imp: store.get("imp.count", 1),
+    game: null,
+    lastWord: null,
+    confirmClear: false,
+    note: ""
+  };
+  if (!store.get("imp.words2", null)) store.set("imp.words2", S.words);
+
+  var app = document.getElementById("app");
+  var nav = document.getElementById("nav");
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function maxImp(n){ return Math.max(1, Math.floor(n / 3)); }
+  function clampImp(){ S.imp = Math.min(Math.max(1, S.imp), maxImp(S.players.length)); }
+  function save(){ store.set("imp.players", S.players); store.set("imp.words2", S.words); store.set("imp.count", S.imp); }
+  function rand(n){ return Math.floor(Math.random() * n); }
+
+  function startGame(){
+    var n = S.players.length;
+    clampImp();
+    var idx = S.players.map(function(_, i){ return i; });
+    for (var i = idx.length - 1; i > 0; i--){ var j = rand(i + 1); var t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+    var impostors = idx.slice(0, S.imp);
+    var pool = S.words;
+    if (pool.length > 1 && S.lastWord){
+      var f = pool.filter(function(w){ return w.word !== S.lastWord; });
+      if (f.length) pool = f;
+    }
+    var pick = pool[rand(pool.length)];
+    S.lastWord = pick.word;
+    S.game = { impostors: impostors, word: pick.word, turn: 0, starter: rand(n) };
+    S.screen = "pass";
+    render();
+  }
+
+  function render(){
+    var inGame = ["pass","card","start","result"].indexOf(S.screen) > -1;
+    nav.hidden = inGame;
+    document.getElementById("tab-setup").setAttribute("aria-current", S.screen === "setup");
+    document.getElementById("tab-words").setAttribute("aria-current", S.screen === "words");
+    var h = "";
+    if (S.screen === "setup") h = viewSetup();
+    else if (S.screen === "words") h = viewWords();
+    else if (S.screen === "pass") h = viewPass();
+    else if (S.screen === "card") h = viewCard();
+    else if (S.screen === "start") h = viewStart();
+    else if (S.screen === "result") h = viewResult();
+    app.innerHTML = h;
+    window.scrollTo(0, 0);
+  }
+
+  function viewSetup(){
+    var n = S.players.length, mx = maxImp(n);
+    clampImp();
+    var chips = S.players.map(function(p, i){
+      return '<span class="chip">' + esc(p) + '<button data-act="rmplayer" data-i="' + i + '" aria-label="Remove ' + esc(p) + '">×</button></span>';
+    }).join("");
+    var problem = "";
+    if (n < 3) problem = "Add at least 3 players to start.";
+    else if (!S.words.length) problem = "Add at least one word in the Words tab.";
+    return '<h1>Who’s playing?</h1>' +
+      '<p class="muted">Pass-and-play on one phone. Everyone needs a turn with the screen.</p>' +
+      '<form id="playerForm" class="row" autocomplete="off">' +
+        '<input id="playerName" placeholder="Player name" maxlength="24" aria-label="Player name">' +
+        '<button type="submit">Add</button></form>' +
+      (S.note ? '<p class="msg small" style="margin-top:8px">' + esc(S.note) + '</p>' : '') +
+      '<div class="chips">' + (chips || '<span class="muted small">No players yet.</span>') + '</div>' +
+      '<h2>Number of impostors</h2>' +
+      '<div class="card"><div class="stepper">' +
+        '<button data-act="impminus" aria-label="Fewer impostors"' + (S.imp <= 1 ? ' disabled' : '') + '>−</button>' +
+        '<div class="num" aria-live="polite">' + S.imp + '</div>' +
+        '<button data-act="impplus" aria-label="More impostors"' + (S.imp >= mx ? ' disabled' : '') + '>+</button>' +
+      '</div><p class="muted small" style="margin:12px 0 0;text-align:center">' +
+        (n < 3 ? 'Up to 1 with 3 or more players.' : 'Up to ' + mx + ' for ' + n + ' players (one third at most).') + '</p></div>' +
+      '<div style="margin-top:22px"><button class="big" data-act="start"' + (problem ? ' disabled' : '') + '>Start game</button>' +
+      (problem ? '<p class="muted small" style="text-align:center;margin-top:10px">' + problem + '</p>' : '') + '</div>';
+  }
+
+  function viewWords(){
+    var items = S.words.map(function(w, i){
+      return '<li><div><div class="w">' + esc(w.word) + '</div><div class="cat">' + esc(w.category || "No category") + '</div></div>' +
+        '<button class="ghost small-btn" data-act="rmword" data-i="' + i + '" aria-label="Delete ' + esc(w.word) + '">Delete</button></li>';
+    }).join("");
+    return '<h1>Words</h1>' +
+      '<p class="muted">' + S.words.length + ' word' + (S.words.length === 1 ? '' : 's') + ' in the list.</p>' +
+      '<form id="wordForm" class="stack" autocomplete="off">' +
+        '<input id="wordInput" placeholder="Word" maxlength="40" aria-label="Word">' +
+        '<input id="catInput" placeholder="Category" maxlength="40" aria-label="Category">' +
+        '<button type="submit">Add word</button></form>' +
+      (S.note ? '<p class="msg small" style="margin-top:8px">' + esc(S.note) + '</p>' : '') +
+      '<h2>Add many at once</h2>' +
+      '<details class="card"><summary>Paste a list</summary>' +
+        '<p class="muted small">One per line, as <b>word, category</b>. Duplicates are skipped. Words without a category are not tagged.</p>' +
+        '<textarea id="bulk" placeholder="Pizza, Food&#10;Penguin, Animals" aria-label="Words to import"></textarea>' +
+        '<div style="margin-top:10px"><button data-act="bulk">Import list</button></div></details>' +
+      '<h2>All words</h2>' +
+      '<div class="card">' + (items ? '<ul class="list" style="margin:0">' + items + '</ul>' : '<p class="muted" style="margin:0">The list is empty. Add a word above.</p>') + '</div>' +
+      (S.words.length ? '<div style="margin-top:18px">' +
+        (S.confirmClear
+          ? '<p class="small">Delete all ' + S.words.length + ' words?</p><div class="row"><button data-act="clearyes">Yes, delete all</button><button class="ghost" data-act="clearno">Cancel</button></div>'
+          : '<button class="ghost" data-act="clear">Delete all words</button>') + '</div>' : '');
+  }
+
+  function progress(){
+    var n = S.players.length, t = S.game.turn;
+    var dots = ""; for (var i = 0; i < n; i++) dots += '<i class="' + (i <= t ? "on" : "") + '"></i>';
+    return '<div class="progress" aria-hidden="true">' + dots + '</div>';
+  }
+
+  function viewPass(){
+    var g = S.game;
+    return '<div class="stage">' + progress() +
+      '<div><div class="label">Pass the phone to</div><div class="name">' + esc(S.players[g.turn]) + '</div></div>' +
+      '<p class="muted">Make sure only ' + esc(S.players[g.turn]) + ' can see the screen.</p>' +
+      '<button class="big" data-act="show">Show my card</button></div>';
+  }
+
+  function viewCard(){
+    var g = S.game, isImp = g.impostors.indexOf(g.turn) > -1;
+    var last = g.turn === S.players.length - 1;
+    return '<div class="stage">' + progress() +
+      '<div class="label">' + esc(S.players[g.turn]) + ', your card</div>' +
+      '<div class="reveal ' + (isImp ? 'is-imp' : 'is-crew') + '">' +
+        '<div class="big">' + (isImp ? 'IMPOSTOR' : esc(g.word)) + '</div></div>' +
+      '<p class="muted">' + (isImp ? 'Blend in. You don’t know the word.' : 'Remember it, then hide the card.') + '</p>' +
+      '<button class="big" data-act="hide">' + (last ? 'Hide card and finish' : 'Hide card, next player') + '</button></div>';
+  }
+
+  function viewStart(){
+    var g = S.game;
+    return '<div class="stage"><div><div class="label">Everyone has seen their card</div>' +
+      '<div class="name" style="margin-top:14px">' + esc(S.players[g.starter]) + '</div>' +
+      '<p class="muted" style="margin-top:10px">goes first. Take turns saying one clue each, then vote.</p></div>' +
+      '<button class="big" data-act="reveal">Reveal impostors</button></div>';
+  }
+
+  function viewResult(){
+    var g = S.game;
+    var names = g.impostors.slice().sort(function(a, b){ return a - b; }).map(function(i){
+      return '<div class="result-name">' + esc(S.players[i]) + '</div>';
+    }).join("");
+    return '<div class="stage"><div><div class="label">' + (g.impostors.length === 1 ? 'The impostor was' : 'The impostors were') + '</div>' + names + '</div>' +
+      '<div class="card"><div class="muted small">The word was</div><div style="font-size:1.6rem;font-weight:800">' + esc(g.word) + '</div></div>' +
+      '<div class="stack"><button class="big" data-act="again">Play again</button>' +
+      '<button class="ghost" data-act="home">Change players</button></div></div>';
+  }
+
+  function addWord(word, category){
+    word = word.trim(); category = (category || "").trim();
+    if (!word) return false;
+    var dup = S.words.some(function(w){ return w.word.toLowerCase() === word.toLowerCase() && (w.category || "").toLowerCase() === category.toLowerCase(); });
+    if (dup) return false;
+    S.words.push({ word: word, category: category });
+    return true;
+  }
+
+  app.addEventListener("submit", function(e){
+    e.preventDefault();
+    if (e.target.id === "playerForm"){
+      var inp = document.getElementById("playerName");
+      var name = inp.value.trim();
+      S.note = "";
+      if (name){
+        var exists = S.players.some(function(p){ return p.toLowerCase() === name.toLowerCase(); });
+        if (exists) S.note = "That name is already in the list.";
+        else { S.players.push(name); save(); }
+      }
+      render();
+      var el = document.getElementById("playerName"); if (el) el.focus();
+    } else if (e.target.id === "wordForm"){
+      var w = document.getElementById("wordInput").value, c = document.getElementById("catInput").value;
+      S.note = "";
+      if (!w.trim()) S.note = "Type a word first.";
+      else if (!addWord(w, c)) S.note = "That word and category are already in the list.";
+      else save();
+      render();
+      var el2 = document.getElementById("wordInput"); if (el2) el2.focus();
+    }
+  });
+
+  document.addEventListener("click", function(e){
+    var b = e.target.closest("[data-act]"); if (!b) return;
+    var act = b.getAttribute("data-act"), i = parseInt(b.getAttribute("data-i"), 10);
+    S.note = "";
+    switch (act){
+      case "tab": S.screen = b.getAttribute("data-tab"); S.confirmClear = false; break;
+      case "rmplayer": S.players.splice(i, 1); clampImp(); save(); break;
+      case "impminus": S.imp--; clampImp(); save(); break;
+      case "impplus": S.imp++; clampImp(); save(); break;
+      case "start": startGame(); return;
+      case "show": S.screen = "card"; break;
+      case "hide":
+        if (S.game.turn >= S.players.length - 1) S.screen = "start";
+        else { S.game.turn++; S.screen = "pass"; }
+        break;
+      case "reveal": S.screen = "result"; break;
+      case "again": startGame(); return;
+      case "home": S.screen = "setup"; S.game = null; break;
+      case "rmword": S.words.splice(i, 1); save(); break;
+      case "clear": S.confirmClear = true; break;
+      case "clearno": S.confirmClear = false; break;
+      case "clearyes": S.words = []; S.confirmClear = false; save(); break;
+      case "bulk":
+        var ta = document.getElementById("bulk"), added = 0;
+        ta.value.split(/\r?\n/).forEach(function(line){
+          if (!line.trim()) return;
+          var k = line.indexOf(",");
+          var w = k > -1 ? line.slice(0, k) : line, c = k > -1 ? line.slice(k + 1) : "";
+          if (addWord(w, c)) added++;
+        });
+        save();
+        S.note = added ? "Imported " + added + " word" + (added === 1 ? "" : "s") + "." : "Nothing new to import.";
+        break;
+    }
+    render();
+  });
+
+  render();
+
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0){
+    window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+  }
+})();
+</script>
+</body>
+</html>
