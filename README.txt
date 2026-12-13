@@ -3,7 +3,7 @@ HOW TO PUT THE GAME ON YOUR PHONE (GitHub Pages)
 1. Create a free account at github.com and click New repository.
    Name it impostor-game, keep it Public, click Create repository.
 2. Click "uploading an existing file", then drag in EVERYTHING from this
-   folder (index.html, manifest.json, sw.js and the icons folder).
+   folder (index.html, manifest.json, sw.js and the icon folder).
    Click Commit changes.
 3. Go to Settings > Pages. Under Branch choose "main" and "/ (root)", Save.
 4. After a minute your game is at:
