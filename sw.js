@@ -1,5 +1,5 @@
 // Bump CACHE when you change any file so phones pick up the update.
-var CACHE = "impostor-v2";
+var CACHE = "impostor-v7";
 var FILES = ["./", "./index.html", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png"];
 
 self.addEventListener("install", function(e){

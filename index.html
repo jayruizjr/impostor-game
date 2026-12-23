@@ -55,6 +55,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;font-weight:600}
 .chip button{background:transparent;color:var(--muted);padding:2px 8px;font-size:1.15rem;line-height:1}
+.cat-btn{background:var(--soft);color:var(--muted);border:1.5px solid var(--line);padding:9px 14px;border-radius:12px;font-weight:600}
+.cat-btn[aria-pressed="true"]{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.cat-btn span{opacity:.7;font-weight:400;margin-left:6px}
 .stepper{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .stepper .num{font-size:2.2rem;font-weight:800;min-width:2ch;text-align:center}
 .stepper button{width:52px;height:52px;padding:0;font-size:1.5rem}
@@ -461,19 +464,34 @@ Zeus
 Zion
 Mount Zion
 Ziv`;
-  var SAMPLE = INITIAL_WORDS.split("\n").map(function(w){ return w.trim(); }).filter(Boolean).map(function(w){ return {word:w, category:"Initial"}; });
+  var SAMPLE = INITIAL_WORDS.split("\n").map(function(w){ return w.trim(); }).filter(Boolean).map(function(w){ return {word:w, category:"Initial", initial:true}; });
 
   var S = {
     screen: "setup",
     players: store.get("imp.players", []),
     words: store.get("imp.words2", null) || SAMPLE,
     imp: store.get("imp.count", 1),
+    offCats: store.get("imp.offcats", []),
+    lastScreen: null,
+    taps: 0,
+    lastTap: 0,
+    editIdx: null,
+    editErr: "",
+    confirmReset: false,
     game: null,
     lastWord: null,
     confirmClear: false,
     note: ""
   };
   if (!store.get("imp.words2", null)) store.set("imp.words2", S.words);
+  // Mark built-in words (older saved lists have no flag yet).
+  var INITIAL_SET = Object.create(null);
+  SAMPLE.forEach(function(w){ INITIAL_SET[w.word] = 1; });
+  var migrated = false;
+  S.words.forEach(function(w){
+    if (w.initial === undefined){ w.initial = !!INITIAL_SET[w.word] && (w.category || "") === "Initial"; migrated = true; }
+  });
+  if (migrated) store.set("imp.words2", S.words);
 
   var app = document.getElementById("app");
   var nav = document.getElementById("nav");
@@ -481,8 +499,44 @@ Ziv`;
   function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
   function maxImp(n){ return Math.max(1, Math.floor(n / 3)); }
   function clampImp(){ S.imp = Math.min(Math.max(1, S.imp), maxImp(S.players.length)); }
-  function save(){ store.set("imp.players", S.players); store.set("imp.words2", S.words); store.set("imp.count", S.imp); }
+  function save(){ store.set("imp.players", S.players); store.set("imp.words2", S.words); store.set("imp.count", S.imp); store.set("imp.offcats", S.offCats); }
   function rand(n){ return Math.floor(Math.random() * n); }
+  function exportText(){
+    return S.words.map(function(w){ return w.category ? w.word + ", " + w.category : w.word; }).join("\n");
+  }
+  function downloadText(name, text){
+    try {
+      var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+      return true;
+    } catch (e) { return false; }
+  }
+  function catKey(w){ return (w.category || "").trim().toLowerCase(); }
+  function categories(){
+    var m = Object.create(null), order = [];
+    S.words.forEach(function(w){
+      var k = catKey(w);
+      if (!m[k]){ m[k] = { key: k, name: (w.category || "").trim() || "No category", count: 0, left: 0 }; order.push(k); }
+      m[k].count++;
+      if (picks(w) < 2) m[k].left++;
+    });
+    return order.map(function(k){ return m[k]; }).sort(function(a, b){ return a.name.localeCompare(b.name); });
+  }
+  function activeWords(){ return S.words.filter(function(w){ return S.offCats.indexOf(catKey(w)) === -1; }); }
+  function picks(w){ return w.picks || 0; }
+  function available(){ return activeWords().filter(function(w){ return picks(w) < 2; }); }
+  // When every word has been picked twice, start counting again from zero.
+  function maybeClear(){
+    if (S.words.length && S.words.every(function(w){ return picks(w) >= 2; })){
+      S.words.forEach(function(w){ w.picks = 0; });
+      return true;
+    }
+    return false;
+  }
 
   function startGame(){
     var n = S.players.length;
@@ -490,13 +544,17 @@ Ziv`;
     var idx = S.players.map(function(_, i){ return i; });
     for (var i = idx.length - 1; i > 0; i--){ var j = rand(i + 1); var t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
     var impostors = idx.slice(0, S.imp);
-    var pool = S.words;
+    var pool = available();
+    if (!pool.length){ render(); return; }
     if (pool.length > 1 && S.lastWord){
       var f = pool.filter(function(w){ return w.word !== S.lastWord; });
       if (f.length) pool = f;
     }
     var pick = pool[rand(pool.length)];
+    pick.picks = picks(pick) + 1;
     S.lastWord = pick.word;
+    maybeClear();
+    save();
     var crew = idx.slice(S.imp);
     S.game = { impostors: impostors, word: pick.word, turn: 0, starter: crew[rand(crew.length)] };
     S.screen = "pass";
@@ -515,8 +573,20 @@ Ziv`;
     else if (S.screen === "card") h = viewCard();
     else if (S.screen === "start") h = viewStart();
     else if (S.screen === "result") h = viewResult();
+    else if (S.screen === "export") h = viewExport();
     app.innerHTML = h;
-    window.scrollTo(0, 0);
+    if (S.lastScreen !== S.screen) window.scrollTo(0, 0);
+    S.lastScreen = S.screen;
+  }
+
+  function viewExport(){
+    return '<h1>Export words</h1>' +
+      '<p class="muted">' + S.words.length + ' word' + (S.words.length === 1 ? '' : 's') + ', one per line as <b>word, category</b>. You can paste this back into the bulk import.</p>' +
+      '<textarea id="exportText" readonly style="min-height:240px" aria-label="All words">' + esc(exportText()) + '</textarea>' +
+      (S.note ? '<p class="small" style="margin-top:8px">' + esc(S.note) + '</p>' : '') +
+      '<div class="stack" style="margin-top:14px"><button data-act="export_dl">Download .txt</button>' +
+      '<button class="ghost" data-act="export_copy">Copy all</button>' +
+      '<button class="ghost" data-act="export_close">Back to words</button></div>';
   }
 
   function viewSetup(){
@@ -525,9 +595,21 @@ Ziv`;
     var chips = S.players.map(function(p, i){
       return '<span class="chip">' + esc(p) + '<button data-act="rmplayer" data-i="' + i + '" aria-label="Remove ' + esc(p) + '">×</button></span>';
     }).join("");
+    var cats = categories(), active = available().length, inCats = activeWords().length;
+    var catBtns = cats.map(function(c){
+      var on = S.offCats.indexOf(c.key) === -1;
+      return '<button class="cat-btn" data-act="togglecat" data-cat="' + esc(c.key) + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '') + esc(c.name) + '<span>' + c.left + '/' + c.count + '</span></button>';
+    }).join("");
+    var catSection = '<h2>Categories</h2><div class="card">' + (catBtns
+      ? '<div class="chips" style="margin-top:0">' + catBtns + '</div>' +
+        '<div class="row" style="margin-top:12px"><button class="ghost small-btn" data-act="allcats">Select all</button><button class="ghost small-btn" data-act="nocats">Clear</button></div>' +
+        '<p class="muted small" style="margin:12px 0 0">Words are drawn from the selected categories: ' + active + ' left to pick (the numbers on the buttons are left/total). A word is used at most twice before the stats reset.</p>'
+      : '<p class="muted small" style="margin:0">No words yet. Add some in the Words tab.</p>') + '</div>';
     var problem = "";
     if (n < 3) problem = "Add at least 3 players to start.";
     else if (!S.words.length) problem = "Add at least one word in the Words tab.";
+    else if (!inCats) problem = "Select at least one category.";
+    else if (!active) problem = "Every word in the selected categories has been picked twice. Reset the stats or select more categories.";
     return '<h1>Who’s playing?</h1>' +
       '<p class="muted">Pass-and-play on one phone. Everyone needs a turn with the screen.</p>' +
       '<form id="playerForm" class="row" autocomplete="off">' +
@@ -542,17 +624,36 @@ Ziv`;
         '<button data-act="impplus" aria-label="More impostors"' + (S.imp >= mx ? ' disabled' : '') + '>+</button>' +
       '</div><p class="muted small" style="margin:12px 0 0;text-align:center">' +
         (n < 3 ? 'Up to 1 with 3 or more players.' : 'Up to ' + mx + ' for ' + n + ' players (one third at most).') + '</p></div>' +
+      catSection +
       '<div style="margin-top:22px"><button class="big" data-act="start"' + (problem ? ' disabled' : '') + '>Start game</button>' +
-      (problem ? '<p class="muted small" style="text-align:center;margin-top:10px">' + problem + '</p>' : '') + '</div>';
+      (problem ? '<p class="muted small" style="text-align:center;margin-top:10px">' + problem + '</p>' : '') +
+      ((inCats && !active) ? '<div style="text-align:center;margin-top:8px"><button class="ghost small-btn" data-act="resetnow">Reset stats</button></div>' : '') + '</div>';
   }
 
   function viewWords(){
+    var once = S.words.filter(function(w){ return picks(w) >= 1; }).length;
+    var twice = S.words.filter(function(w){ return picks(w) >= 2; }).length;
     var items = S.words.map(function(w, i){
-      return '<li><div><div class="w">' + esc(w.word) + '</div><div class="cat">' + esc(w.category || "No category") + '</div></div>' +
-        '<button class="ghost small-btn" data-act="rmword" data-i="' + i + '" aria-label="Delete ' + esc(w.word) + '">Delete</button></li>';
+      if (S.editIdx === i && !w.initial){
+        return '<li style="display:block"><form id="editForm" class="stack" autocomplete="off">' +
+          '<input id="editWord" value="' + esc(w.word) + '" maxlength="40" aria-label="Word">' +
+          '<input id="editCat" value="' + esc(w.category || "") + '" maxlength="40" placeholder="Category" aria-label="Category">' +
+          (S.editErr ? '<p class="msg small" style="margin:0">' + esc(S.editErr) + '</p>' : '') +
+          '<div class="row"><button type="submit">Save</button><button type="button" class="ghost" data-act="canceledit">Cancel</button></div></form></li>';
+      }
+      var editBtn = w.initial
+        ? '<span class="cat">Built-in</span>'
+        : '<button class="ghost small-btn" data-act="edit" data-i="' + i + '" aria-label="Edit ' + esc(w.word) + '">Edit</button>';
+      return '<li><div><div class="w">' + esc(w.word) + '</div><div class="cat">' + esc(w.category || "No category") + (picks(w) ? ' · picked ' + picks(w) + '×' + (picks(w) >= 2 ? ' (out)' : '') : '') + '</div></div>' +
+        '<div class="row">' + editBtn +
+        '<button class="ghost small-btn" data-act="rmword" data-i="' + i + '" aria-label="Delete ' + esc(w.word) + '">Delete</button></div></li>';
     }).join("");
     return '<h1>Words</h1>' +
       '<p class="muted">' + S.words.length + ' word' + (S.words.length === 1 ? '' : 's') + ' in the list.</p>' +
+      '<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;gap:12px"><div><div style="font-weight:600">Pick stats</div><div class="muted small">' + once + ' picked at least once, ' + twice + ' used up (twice)</div></div>' +
+        (S.confirmReset ? '' : '<button class="ghost small-btn" data-act="resetask">Reset stats</button>') + '</div>' +
+        (S.confirmReset ? '<p class="small" style="margin:12px 0 8px">Clear the pick count of every word?</p><div class="row"><button class="small-btn" data-act="resetyes">Yes, reset</button><button class="ghost small-btn" data-act="resetno">Cancel</button></div>' : '') +
+        '<p class="muted small" style="margin:10px 0 0">A word picked twice is skipped. When every word has been picked twice, the stats reset automatically.</p></div>' +
       '<form id="wordForm" class="stack" autocomplete="off">' +
         '<input id="wordInput" placeholder="Word" maxlength="40" aria-label="Word">' +
         '<input id="catInput" placeholder="Category" maxlength="40" aria-label="Category">' +
@@ -620,7 +721,7 @@ Ziv`;
     if (!word) return false;
     var dup = S.words.some(function(w){ return w.word.toLowerCase() === word.toLowerCase() && (w.category || "").toLowerCase() === category.toLowerCase(); });
     if (dup) return false;
-    S.words.push({ word: word, category: category });
+    S.words.push({ word: word, category: category, initial: false });
     return true;
   }
 
@@ -645,6 +746,15 @@ Ziv`;
       else save();
       render();
       var el2 = document.getElementById("wordInput"); if (el2) el2.focus();
+    } else if (e.target.id === "editForm"){
+      var ew = document.getElementById("editWord").value.trim(), ec = document.getElementById("editCat").value.trim();
+      var cur = S.words[S.editIdx];
+      if (!cur || cur.initial){ S.editIdx = null; render(); return; }
+      var dupe = S.words.some(function(w, j){ return j !== S.editIdx && w.word.toLowerCase() === ew.toLowerCase() && (w.category || "").toLowerCase() === ec.toLowerCase(); });
+      if (!ew) S.editErr = "The word can’t be empty.";
+      else if (dupe) S.editErr = "That word and category are already in the list.";
+      else { cur.word = ew; cur.category = ec; S.editIdx = null; S.editErr = ""; save(); }
+      render();
     }
   });
 
@@ -652,11 +762,46 @@ Ziv`;
     var b = e.target.closest("[data-act]"); if (!b) return;
     var act = b.getAttribute("data-act"), i = parseInt(b.getAttribute("data-i"), 10);
     S.note = "";
+    // Hidden: 20 quick taps in a row on the Words tab open the export screen.
+    if (act === "tab" && b.getAttribute("data-tab") === "words"){
+      var nowT = Date.now();
+      S.taps = (nowT - S.lastTap > 2000) ? 1 : S.taps + 1;
+      S.lastTap = nowT;
+      if (S.taps >= 20){ S.taps = 0; S.screen = "export"; render(); return; }
+    } else { S.taps = 0; }
+    if (act !== "edit"){ S.editIdx = null; S.editErr = ""; }
     switch (act){
-      case "tab": S.screen = b.getAttribute("data-tab"); S.confirmClear = false; break;
+      case "edit":
+        if (S.words[i] && !S.words[i].initial){ S.editIdx = i; S.editErr = ""; }
+        break;
+      case "canceledit": break;
+      case "export_dl":
+        S.note = downloadText("impostor-words.txt", exportText())
+          ? "Download started. If nothing happens here, use Copy all instead."
+          : "Download isn’t available here. Use Copy all instead.";
+        break;
+      case "export_copy":
+        if (navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(exportText()).then(function(){ S.note = "Copied to clipboard."; render(); },
+            function(){ S.note = "Couldn’t copy here. Select the text and copy it manually."; render(); });
+        } else { S.note = "Couldn’t copy here. Select the text and copy it manually."; }
+        break;
+      case "export_close": S.screen = "words"; break;
+      case "resetask": S.confirmReset = true; break;
+      case "resetno": S.confirmReset = false; break;
+      case "resetyes": case "resetnow":
+        S.words.forEach(function(w){ w.picks = 0; });
+        S.confirmReset = false; save(); break;
+      case "tab": S.screen = b.getAttribute("data-tab"); S.confirmClear = false; S.confirmReset = false; break;
       case "rmplayer": S.players.splice(i, 1); clampImp(); save(); break;
       case "impminus": S.imp--; clampImp(); save(); break;
       case "impplus": S.imp++; clampImp(); save(); break;
+      case "togglecat":
+        var ck = b.getAttribute("data-cat"), at = S.offCats.indexOf(ck);
+        if (at > -1) S.offCats.splice(at, 1); else S.offCats.push(ck);
+        save(); break;
+      case "allcats": S.offCats = []; save(); break;
+      case "nocats": S.offCats = categories().map(function(c){ return c.key; }); save(); break;
       case "start": startGame(); return;
       case "show": S.screen = "card"; break;
       case "hide":
@@ -666,7 +811,7 @@ Ziv`;
       case "reveal": S.screen = "result"; break;
       case "again": startGame(); return;
       case "home": S.screen = "setup"; S.game = null; break;
-      case "rmword": S.words.splice(i, 1); save(); break;
+      case "rmword": S.words.splice(i, 1); maybeClear(); save(); break;
       case "clear": S.confirmClear = true; break;
       case "clearno": S.confirmClear = false; break;
       case "clearyes": S.words = []; S.confirmClear = false; save(); break;
