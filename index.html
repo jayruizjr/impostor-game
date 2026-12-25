@@ -46,6 +46,8 @@ p{margin:0 0 12px;line-height:1.45}
 .row > input{flex:1;min-width:0}
 input,textarea{font:inherit;color:var(--ink);background:var(--soft);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
 textarea{min-height:110px;resize:vertical}
+select{font:inherit;color:var(--ink);background:var(--soft);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+select:focus-visible{outline:3px solid var(--crew);outline-offset:1px}
 input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--crew);outline-offset:1px}
 button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:13px 20px;font-weight:600;background:var(--btn);color:var(--btn-ink)}
 button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
@@ -478,6 +480,7 @@ Ziv`;
     editIdx: null,
     editErr: "",
     confirmReset: false,
+    filterCat: "",
     game: null,
     lastWord: null,
     confirmClear: false,
@@ -492,6 +495,17 @@ Ziv`;
     if (w.initial === undefined){ w.initial = !!INITIAL_SET[w.word] && (w.category || "") === "Initial"; migrated = true; }
   });
   if (migrated) store.set("imp.words2", S.words);
+  // Repair words imported earlier from a tab-separated file (category stuck inside the word).
+  var repaired = false;
+  S.words.forEach(function(w){
+    if (w.word.indexOf("\t") > -1){
+      var parts = w.word.split("\t");
+      w.word = parts[0].trim();
+      if (!w.category) w.category = (parts[1] || "").trim();
+      repaired = true;
+    }
+  });
+  if (repaired) store.set("imp.words2", S.words);
 
   var app = document.getElementById("app");
   var nav = document.getElementById("nav");
@@ -503,6 +517,21 @@ Ziv`;
   function rand(n){ return Math.floor(Math.random() * n); }
   function exportText(){
     return S.words.map(function(w){ return w.category ? w.word + ", " + w.category : w.word; }).join("\n");
+  }
+  // Decode a text file that may be UTF-8, UTF-16 (Excel/Notepad "Unicode") or old ANSI.
+  function decodeText(buf){
+    var u = new Uint8Array(buf), enc = "utf-8";
+    if (u.length >= 2 && u[0] === 0xFF && u[1] === 0xFE) enc = "utf-16le";
+    else if (u.length >= 2 && u[0] === 0xFE && u[1] === 0xFF) enc = "utf-16be";
+    else if (u.length >= 4 && u[0] !== 0 && u[1] === 0 && u[2] !== 0 && u[3] === 0) enc = "utf-16le";
+    try { return new TextDecoder(enc, { fatal: enc === "utf-8" }).decode(u); }
+    catch (e) { try { return new TextDecoder("windows-1252").decode(u); } catch (e2) { return ""; } }
+  }
+  function splitLine(line){
+    var k = line.indexOf("\t");
+    if (k > -1) return [line.slice(0, k), line.slice(k + 1).split("\t")[0]];
+    k = line.indexOf(",");
+    return k > -1 ? [line.slice(0, k), line.slice(k + 1)] : [line, ""];
   }
   function downloadText(name, text){
     try {
@@ -528,6 +557,15 @@ Ziv`;
   }
   function activeWords(){ return S.words.filter(function(w){ return S.offCats.indexOf(catKey(w)) === -1; }); }
   function picks(w){ return w.picks || 0; }
+  // Words tab category filter ("" = all categories).
+  var NONE = "__none__";
+  function wordFilterKey(w){ return catKey(w) || NONE; }
+  function currentFilter(){
+    if (!S.filterCat) return "";
+    var ok = S.words.some(function(w){ return wordFilterKey(w) === S.filterCat; });
+    return ok ? S.filterCat : "";
+  }
+  function inFilter(w){ var f = currentFilter(); return !f || wordFilterKey(w) === f; }
   function available(){ return activeWords().filter(function(w){ return picks(w) < 2; }); }
   // When every word has been picked twice, start counting again from zero.
   function maybeClear(){
@@ -636,7 +674,15 @@ Ziv`;
   function viewWords(){
     var once = S.words.filter(function(w){ return picks(w) >= 1; }).length;
     var twice = S.words.filter(function(w){ return picks(w) >= 2; }).length;
+    var cats = categories(), f = currentFilter(), fname = "";
+    cats.forEach(function(c){ if ((c.key || NONE) === f) fname = c.name; });
+    var shown = S.words.filter(inFilter).length;
+    var filterOpts = '<option value="">All categories (' + S.words.length + ')</option>' + cats.map(function(c){
+      var v = c.key || NONE;
+      return '<option value="' + esc(v) + '"' + (v === f ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.count + ')</option>';
+    }).join("");
     var items = S.words.map(function(w, i){
+      if (!inFilter(w)) return "";
       if (S.editIdx === i && !w.initial){
         return '<li style="display:block"><form id="editForm" class="stack" autocomplete="off">' +
           '<input id="editWord" value="' + esc(w.word) + '" maxlength="40" aria-label="Word">' +
@@ -668,11 +714,14 @@ Ziv`;
         '<textarea id="bulk" placeholder="Pizza, Food&#10;Penguin, Animals" aria-label="Words to import"></textarea>' +
         '<div style="margin-top:10px"><button data-act="bulk">Import list</button></div></details>' +
       '<h2>All words</h2>' +
+      '<select id="catFilter" aria-label="Filter by category">' + filterOpts + '</select>' +
+      (f ? '<p class="muted small" style="margin:10px 0 0">Showing ' + shown + ' of ' + S.words.length + ' words.</p>' : '') +
+      '<div style="height:10px"></div>' +
       '<div class="card">' + (items ? '<ul class="list" style="margin:0">' + items + '</ul>' : '<p class="muted" style="margin:0">The list is empty. Add a word above.</p>') + '</div>' +
       (S.words.length ? '<div style="margin-top:18px">' +
         (S.confirmClear
-          ? '<p class="small">Delete all ' + S.words.length + ' words?</p><div class="row"><button data-act="clearyes">Yes, delete all</button><button class="ghost" data-act="clearno">Cancel</button></div>'
-          : '<button class="ghost" data-act="clear">Delete all words</button>') + '</div>' : '');
+          ? '<p class="small">Delete ' + (f ? 'the ' + shown + ' word' + (shown === 1 ? '' : 's') + ' in “' + esc(fname) + '”' : 'all ' + S.words.length + ' words') + '? This can’t be undone.</p><div class="row"><button data-act="clearyes">Yes, delete</button><button class="ghost" data-act="clearno">Cancel</button></div>'
+          : '<button class="ghost" data-act="clear">' + (f ? 'Delete ' + shown + ' word' + (shown === 1 ? '' : 's') + ' in this category' : 'Delete all words') + '</button>') + '</div>' : '');
   }
 
   function progress(){
@@ -762,25 +811,25 @@ Ziv`;
   });
 
   app.addEventListener("change", function(e){
+    if (e.target.id === "catFilter"){ S.filterCat = e.target.value; S.confirmClear = false; S.editIdx = null; render(); return; }
     if (e.target.id !== "importFile") return;
     var f = e.target.files && e.target.files[0];
     if (!f) return;
     var r = new FileReader();
     r.onload = function(){
-      var text = String(r.result || "").replace(/^\uFEFF/, "");
+      var text = decodeText(r.result).replace(/^\uFEFF/, "");
       var added = 0, skipped = 0;
       text.split(/\r?\n/).forEach(function(line){
         if (!line.trim()) return;
-        var k = line.indexOf(",");
-        var w = k > -1 ? line.slice(0, k) : line, c = k > -1 ? line.slice(k + 1) : "";
-        if (addWord(w, c)) added++; else skipped++;
+        var p = splitLine(line);
+        if (addWord(p[0], p[1])) added++; else skipped++;
       });
       save();
       S.note = "Imported " + added + " new word" + (added === 1 ? "" : "s") + (skipped ? " (" + skipped + " skipped as duplicates or empty)" : "") + ".";
       render();
     };
     r.onerror = function(){ S.note = "Couldn’t read that file."; render(); };
-    r.readAsText(f);
+    r.readAsArrayBuffer(f);
   });
 
   document.addEventListener("click", function(e){
@@ -839,14 +888,15 @@ Ziv`;
       case "rmword": S.words.splice(i, 1); maybeClear(); save(); break;
       case "clear": S.confirmClear = true; break;
       case "clearno": S.confirmClear = false; break;
-      case "clearyes": S.words = []; S.confirmClear = false; save(); break;
+      case "clearyes":
+        S.words = S.words.filter(function(w){ return !inFilter(w); });
+        S.confirmClear = false; maybeClear(); save(); break;
       case "bulk":
         var ta = document.getElementById("bulk"), added = 0;
         ta.value.split(/\r?\n/).forEach(function(line){
           if (!line.trim()) return;
-          var k = line.indexOf(",");
-          var w = k > -1 ? line.slice(0, k) : line, c = k > -1 ? line.slice(k + 1) : "";
-          if (addWord(w, c)) added++;
+          var p = splitLine(line);
+          if (addWord(p[0], p[1])) added++;
         });
         save();
         S.note = added ? "Imported " + added + " word" + (added === 1 ? "" : "s") + "." : "Nothing new to import.";
