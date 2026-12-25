@@ -580,13 +580,16 @@ Ziv`;
   }
 
   function viewExport(){
-    return '<h1>Export words</h1>' +
+    return '<h1>Export and import</h1>' +
       '<p class="muted">' + S.words.length + ' word' + (S.words.length === 1 ? '' : 's') + ', one per line as <b>word, category</b>. You can paste this back into the bulk import.</p>' +
       '<textarea id="exportText" readonly style="min-height:240px" aria-label="All words">' + esc(exportText()) + '</textarea>' +
       (S.note ? '<p class="small" style="margin-top:8px">' + esc(S.note) + '</p>' : '') +
       '<div class="stack" style="margin-top:14px"><button data-act="export_dl">Download .txt</button>' +
       '<button class="ghost" data-act="export_copy">Copy all</button>' +
-      '<button class="ghost" data-act="export_close">Back to words</button></div>';
+      '<button class="ghost" data-act="export_close">Back to words</button></div>' +
+      '<h2>Import from a .txt file</h2>' +
+      '<div class="card"><p class="muted small" style="margin-top:0">One per line as <b>word, category</b>. New words are added; ones already in the list are skipped.</p>' +
+      '<input type="file" id="importFile" accept=".txt,text/plain" aria-label="Choose a .txt file"></div>';
   }
 
   function viewSetup(){
@@ -756,6 +759,28 @@ Ziv`;
       else { cur.word = ew; cur.category = ec; S.editIdx = null; S.editErr = ""; save(); }
       render();
     }
+  });
+
+  app.addEventListener("change", function(e){
+    if (e.target.id !== "importFile") return;
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function(){
+      var text = String(r.result || "").replace(/^\uFEFF/, "");
+      var added = 0, skipped = 0;
+      text.split(/\r?\n/).forEach(function(line){
+        if (!line.trim()) return;
+        var k = line.indexOf(",");
+        var w = k > -1 ? line.slice(0, k) : line, c = k > -1 ? line.slice(k + 1) : "";
+        if (addWord(w, c)) added++; else skipped++;
+      });
+      save();
+      S.note = "Imported " + added + " new word" + (added === 1 ? "" : "s") + (skipped ? " (" + skipped + " skipped as duplicates or empty)" : "") + ".";
+      render();
+    };
+    r.onerror = function(){ S.note = "Couldn’t read that file."; render(); };
+    r.readAsText(f);
   });
 
   document.addEventListener("click", function(e){
