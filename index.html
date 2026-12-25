@@ -60,6 +60,14 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .cat-btn{background:var(--soft);color:var(--muted);border:1.5px solid var(--line);padding:9px 14px;border-radius:12px;font-weight:600}
 .cat-btn[aria-pressed="true"]{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
 .cat-btn span{opacity:.7;font-weight:400;margin-left:6px}
+.plist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.plist li{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 4px}
+.plist li.dragging{box-shadow:0 6px 18px rgba(0,0,0,.2);border-color:var(--ink);position:relative;z-index:2}
+.plist .pnum{color:var(--muted);font-size:.85rem;min-width:1.4em;text-align:center}
+.plist .pname{flex:1;font-weight:600;min-width:0;word-break:break-word}
+.plist .drag-h{background:transparent;color:var(--muted);border-radius:10px;padding:10px;touch-action:none;cursor:grab;display:flex;align-items:center;-webkit-user-select:none;user-select:none}
+.plist li.dragging .drag-h{cursor:grabbing}
+.plist .rm{background:transparent;color:var(--muted);padding:6px 12px;font-size:1.25rem;line-height:1}
 .stepper{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .stepper .num{font-size:2.2rem;font-weight:800;min-width:2ch;text-align:center}
 .stepper button{width:52px;height:52px;padding:0;font-size:1.5rem}
@@ -634,7 +642,10 @@ Ziv`;
     var n = S.players.length, mx = maxImp(n);
     clampImp();
     var chips = S.players.map(function(p, i){
-      return '<span class="chip">' + esc(p) + '<button data-act="rmplayer" data-i="' + i + '" aria-label="Remove ' + esc(p) + '">×</button></span>';
+      return '<li data-i="' + i + '"><button type="button" class="drag-h" data-i="' + i + '" aria-label="Reorder ' + esc(p) + '. Drag, or use the up and down arrow keys.">' +
+        '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="3" r="1.5"/><circle cx="11" cy="3" r="1.5"/><circle cx="5" cy="8" r="1.5"/><circle cx="11" cy="8" r="1.5"/><circle cx="5" cy="13" r="1.5"/><circle cx="11" cy="13" r="1.5"/></svg></button>' +
+        '<span class="pnum">' + (i + 1) + '</span><span class="pname">' + esc(p) + '</span>' +
+        '<button class="rm" data-act="rmplayer" data-i="' + i + '" aria-label="Remove ' + esc(p) + '">×</button></li>';
     }).join("");
     var cats = categories(), active = available().length, inCats = activeWords().length;
     var catBtns = cats.map(function(c){
@@ -657,7 +668,8 @@ Ziv`;
         '<input id="playerName" placeholder="Player name" maxlength="24" aria-label="Player name">' +
         '<button type="submit">Add</button></form>' +
       (S.note ? '<p class="msg small" style="margin-top:8px">' + esc(S.note) + '</p>' : '') +
-      '<div class="chips">' + (chips || '<span class="muted small">No players yet.</span>') + '</div>' +
+      (chips ? '<ul class="plist" id="plist">' + chips + '</ul>' : '<div class="chips"><span class="muted small">No players yet.</span></div>') +
+      (n > 1 ? '<p class="muted small" style="margin:8px 0 0">Drag the dots to change the turn order.</p>' : '') +
       '<h2>Number of impostors</h2>' +
       '<div class="card"><div class="stepper">' +
         '<button data-act="impminus" aria-label="Fewer impostors"' + (S.imp <= 1 ? ' disabled' : '') + '>−</button>' +
@@ -830,6 +842,57 @@ Ziv`;
     };
     r.onerror = function(){ S.note = "Couldn’t read that file."; render(); };
     r.readAsArrayBuffer(f);
+  });
+
+  // Drag players to reorder (pointer events, so it works with touch and mouse).
+  var drag = null;
+  app.addEventListener("pointerdown", function(e){
+    var h = e.target && e.target.closest ? e.target.closest(".drag-h") : null;
+    if (!h) return;
+    var li = h.closest("li");
+    if (!li) return;
+    e.preventDefault();
+    drag = { li: li, ul: li.parentNode, id: e.pointerId, h: h };
+    li.classList.add("dragging");
+    try { h.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  app.addEventListener("pointermove", function(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    var y = e.clientY, sibs = Array.prototype.slice.call(drag.ul.children), cur = sibs.indexOf(drag.li);
+    for (var k = 0; k < sibs.length; k++){
+      if (k === cur) continue;
+      var r = sibs[k].getBoundingClientRect(), mid = r.top + r.height / 2;
+      if (k < cur && y < mid){ drag.ul.insertBefore(drag.li, sibs[k]); break; }
+      if (k > cur && y > mid){ drag.ul.insertBefore(drag.li, sibs[k].nextSibling); break; }
+    }
+    if (y < 70) window.scrollBy(0, -12); else if (y > window.innerHeight - 70) window.scrollBy(0, 12);
+  });
+  function endDrag(e){
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    var ul = drag.ul;
+    try { drag.h.releasePointerCapture(drag.id); } catch (err) {}
+    var order = Array.prototype.map.call(ul.children, function(li){ return parseInt(li.getAttribute("data-i"), 10); });
+    drag = null;
+    if (order.some(function(v, i){ return v !== i; })){
+      S.players = order.map(function(i){ return S.players[i]; });
+      save();
+    }
+    render();
+  }
+  app.addEventListener("pointerup", endDrag);
+  app.addEventListener("pointercancel", endDrag);
+  // Keyboard alternative: focus the dots and press the up or down arrow.
+  app.addEventListener("keydown", function(e){
+    var h = e.target && e.target.closest ? e.target.closest(".drag-h") : null;
+    if (!h || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    var i = parseInt(h.getAttribute("data-i"), 10), j = i + (e.key === "ArrowUp" ? -1 : 1);
+    if (j < 0 || j >= S.players.length) return;
+    e.preventDefault();
+    var t = S.players[i]; S.players[i] = S.players[j]; S.players[j] = t;
+    save(); render();
+    var nh = app.querySelector('.drag-h[data-i="' + j + '"]');
+    if (nh) nh.focus();
   });
 
   document.addEventListener("click", function(e){
